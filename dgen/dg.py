@@ -72,6 +72,9 @@ Caveats
   - Hours in months that EIA has not published are `NaN`, and the year is
     then not cached.
 
+  - Weather without wind speed (see `dgen.pvwatts`) gives a result that is
+    not cached, so it is rebuilt once the weather has wind speed.
+
   - A month with EIA generation but no simulated output (the sun is always
     below the horizon) cannot be shaped; that energy is dropped with a
     warning.
@@ -111,8 +114,8 @@ SECTORS = {
 }
 """Sectors and their EIA-861M column prefixes (`other` is the total less the others)"""
 
-CACHE_VERSION = 0
-"""@private Cache schema version"""
+CACHE_VERSION = 1
+"""@private Cache schema version (1: wind speed from the weather)"""
 
 class DG(pd.DataFrame):
     """County distributed generation data frame
@@ -299,10 +302,11 @@ class DG(pd.DataFrame):
                 scache.delete()
                 _logger.debug(f"{cache=} {err}")
 
-        data,scaling = cls._build(state,county,info,year,weights,system,source)
+        data,scaling,complete = cls._build(state,county,info,year,weights,system,source)
 
-        # incomplete years are not cached so missing EIA data is retried later
-        if cacheable and data.notna().all().all():
+        # incomplete years (missing EIA months or weather without wind
+        # speed) are not cached so they are rebuilt later
+        if cacheable and complete and data.notna().all().all():
             data.to_csv(cache.pathname,index=True,header=True,compression="gzip")
             scaling.to_csv(scache.pathname,index=True,header=True)
         return data,scaling
@@ -317,8 +321,8 @@ class DG(pd.DataFrame):
         weights:float|dict|None,
         system:PVSystem,
         source:str|None,
-        ) -> tuple[pd.DataFrame,pd.DataFrame]:
-        """@private Build a year of county DG"""
+        ) -> tuple[pd.DataFrame,pd.DataFrame,bool]:
+        """@private Build a year of county DG, its scaling, and whether the weather has wind speed"""
         index = cls._year_range(year)
 
         # local standard time month of each hour, clipped to the year
@@ -330,7 +334,11 @@ class DG(pd.DataFrame):
         # per-unit PV output of the county
         weather = Weather(state,county,year=year)
         weather.index = pd.DatetimeIndex(weather.index).tz_convert("UTC")
-        weather = weather[~weather.index.duplicated()].reindex(index).interpolate(limit=3).fillna(0.0)
+        weather = weather[~weather.index.duplicated()].reindex(index).interpolate(limit=3)
+        irradiance = ["global_Wpms","direct_Wpms","diffuse_Wpms"]
+        weather[irradiance] = weather[irradiance].fillna(0.0)
+        weather["temperature_degF"] = weather["temperature_degF"].interpolate(limit_direction="both")
+        complete = "wind_mps" in weather.columns or system.wind_speed_mps is not None
         output = pvwatts(weather,float(info["LAT"]),float(info["LON"]),system)
         simulated = output.groupby(month).sum().reindex(months).fillna(0.0) # MWh per MW
 
@@ -359,7 +367,7 @@ class DG(pd.DataFrame):
             energy = share * energy
             sim_mwh = capacity * simulated
             factor = (energy / sim_mwh).where((sim_mwh > 0) & (energy > 0))
-            dropped = (energy > 0) & (sim_mwh <= 0)
+            dropped = (energy > 0) & (simulated <= 0)
             if dropped.any():
                 warn(f"{state} {county} {sector} has EIA generation but no simulated "
                     f"output in {', '.join(str(x) for x in months[dropped.values])}")
@@ -381,7 +389,7 @@ class DG(pd.DataFrame):
         data["elec_dg_MW"] = data[[f"elec_dg_{x}_MW" for x in SECTORS]].sum(axis=1,min_count=len(SECTORS))
         data = data.round(6).clip(upper=0.0)
         scaling = pd.concat(scaling).set_index(["month","sector"]).sort_index()
-        return data[cls.COLUMNS],scaling
+        return data[cls.COLUMNS],scaling,complete
 
     @staticmethod
     def _weight(

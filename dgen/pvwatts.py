@@ -34,7 +34,9 @@ For each hour, with solar position computed at the middle of the hour:
      component only.
 
   3. SAPM cell temperature from the plane-of-array global irradiance, air
-     temperature and wind speed (`pvlib.temperature.sapm_cell`).
+     temperature and wind speed (`pvlib.temperature.sapm_cell`). The wind
+     speed is the weather `wind_mps` column, unless
+     `PVSystem.wind_speed_mps` sets a constant.
 
   4. PVWatts DC power (`pvlib.pvsystem.pvwatts_dc`) of 1 MW, with no
      inverter clipping.
@@ -42,8 +44,9 @@ For each hour, with solar position computed at the middle of the hour:
 Caveats
 -------
 
-  - `weather.Weather` has no wind speed, so the constant
-    `PVSystem.wind_speed_mps` is used.
+  - Weather without a `wind_mps` column (e.g., cached before `weather`
+    added wind speed) uses `DEFAULT_WIND_MPS` with a warning, and missing
+    hourly wind values are set to `DEFAULT_WIND_MPS`.
 
   - Night-time values are zero; the result is clipped at zero.
 
@@ -57,10 +60,14 @@ References
 
 from typing import NamedTuple
 import datetime as dt
+from warnings import warn
 
 import pandas as pd
 import pvlib
 from pvlib.temperature import TEMPERATURE_MODEL_PARAMETERS
+
+DEFAULT_WIND_MPS = 1.0
+"""Wind speed used when the weather has none (m/s, assumption)"""
 
 class PVSystem(NamedTuple):
     """PV system settings (defaults are the REGROW DG settings)"""
@@ -86,8 +93,9 @@ class PVSystem(NamedTuple):
     gamma_pdc:float = -0.0047
     """Power temperature coefficient (1/degC)"""
 
-    wind_speed_mps:float = 1.0
-    """Wind speed used for cell temperature (m/s, assumption)"""
+    wind_speed_mps:float|None = None
+    """Constant wind speed for cell temperature (m/s); `None` uses the
+    weather `wind_mps` column"""
 
 def pvwatts(
     weather:pd.DataFrame,
@@ -102,7 +110,8 @@ def pvwatts(
 
       - `weather`: hourly weather indexed by UTC hour-beginning timestamp,
         with the `weather.Weather` columns `temperature_degF`,
-        `global_Wpms`, `direct_Wpms`, and `diffuse_Wpms`
+        `global_Wpms`, `direct_Wpms`, `diffuse_Wpms`, and `wind_mps`
+        (optional, see `PVSystem.wind_speed_mps`)
 
       - `lat`: latitude (degrees north)
 
@@ -147,11 +156,18 @@ def pvwatts(
     transmitted = poa["poa_direct"] * iam + poa["poa_diffuse"]
 
     temperature_degC = (weather["temperature_degF"] - 32) / 1.8
+    if system.wind_speed_mps is not None:
+        wind_mps = system.wind_speed_mps
+    elif "wind_mps" in weather.columns:
+        wind_mps = weather["wind_mps"].fillna(DEFAULT_WIND_MPS)
+    else:
+        warn(f"weather has no wind speed, using {DEFAULT_WIND_MPS} m/s")
+        wind_mps = DEFAULT_WIND_MPS
     family,key = system.temperature_model
     temp_cell = pvlib.temperature.sapm_cell(
         poa["poa_global"],
         temperature_degC,
-        system.wind_speed_mps,
+        wind_mps,
         **TEMPERATURE_MODEL_PARAMETERS[family][key],
         )
 

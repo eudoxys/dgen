@@ -31,6 +31,20 @@ def test_settings(weather):
     windy = pvwatts(weather,synthetic.LAT,synthetic.LON,PVSystem(wind_speed_mps=10.0))
     assert windy.sum() > south.sum()
 
+def test_wind(weather):
+    """Wind speed comes from the weather unless the system sets a constant"""
+    base = pvwatts(weather,synthetic.LAT,synthetic.LON)
+    windy = pvwatts(weather.assign(wind_mps=10.0),synthetic.LAT,synthetic.LON)
+    assert windy.sum() > base.sum()
+    fixed = PVSystem(wind_speed_mps=3.0)
+    assert np.allclose(pvwatts(weather.assign(wind_mps=10.0),synthetic.LAT,synthetic.LON,fixed),base)
+    gaps = weather.copy()
+    gaps.loc[gaps.index[4000:4010],"wind_mps"] = np.nan
+    assert pvwatts(gaps,synthetic.LAT,synthetic.LON).notna().all()
+    with pytest.warns(UserWarning,match="no wind speed"):
+        calm = pvwatts(weather.drop("wind_mps",axis=1),synthetic.LAT,synthetic.LON)
+    assert np.allclose(calm,pvwatts(weather,synthetic.LAT,synthetic.LON,PVSystem(wind_speed_mps=1.0)))
+
 def test_missing_column(weather):
     """Weather without irradiance raises ValueError"""
     with pytest.raises(ValueError):

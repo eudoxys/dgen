@@ -46,14 +46,14 @@ reversed decision in place and note the date.
 | 1 | The county is the modeling unit (as in `loads`, decision 1). Busses or nodes are built by aggregating counties downstream, never modeled here. |
 | 2 | Monthly state DG capacity and generation come from EIA-861M ("Monthly Totals- States" sheet), read through `eia.Form861m`; a local file in the same layout (e.g., REGROW `data/wecc_dg_solar.csv`) can be used instead with `source=`. |
 | 3 | State values are allocated to a county by a share $w_c$. The default share is the county's fraction of the state's Census resident population for that year (the county counterpart of the REGROW bus `load_fraction`). Callers can pass their own share (one value, or one per sector), e.g., `loads` housing units for residential and floor area for commercial. |
-| 4 | The hourly shape is a PVWatts DC simulation with the REGROW settings: fixed tilt 20°, azimuth 180°, albedo 0.2, Perez transposition, physical IAM ($n=1.5$) on the direct component, SAPM open-rack glass/glass cell temperature, $\gamma_{pdc}=-0.0047$/°C, no inverter clipping. Settings are a `PVSystem` tuple and can be overridden. |
-| 5 | Weather is `weather.Weather(state,county,year)` (NSRDB GOES aggregated v4, hourly, hour-beginning UTC) at the county centroid. Solar position is computed at the middle of each hour. |
+| 4 | The hourly shape is a PVWatts DC simulation with the REGROW settings: fixed tilt 20°, azimuth 180°, albedo 0.2, Perez transposition, physical IAM ($n=1.5$) on the direct component, SAPM open-rack glass/glass cell temperature with the weather wind speed, $\gamma_{pdc}=-0.0047$/°C, no inverter clipping. Settings are a `PVSystem` tuple and can be overridden. |
+| 5 | Weather is `weather.Weather(state,county,year)` (NSRDB GOES aggregated v4, hourly, hour-beginning UTC) at the county centroid, including `wind_mps` for cell temperature. Weather without `wind_mps` (cached before `weather` added it) uses 1 m/s with a warning, and the result is not cached. Solar position is computed at the middle of each hour. |
 | 6 | Each month's simulated energy is rescaled to the allocated EIA generation of that month and sector (REGROW step 3), so monthly county DG energy equals $w_c$ times EIA exactly. The scaling factor is reported, not forced to a range. |
 | 7 | Months are local standard time months (county `TZOFFSET` from `fips`, no DST), as EIA reports calendar months. The output is the UTC calendar year; the few leading UTC hours that fall in the previous local year are counted in local January. |
 | 8 | Sectors are EIA's: `residential`, `commercial`, `industrial`, plus `other`, the part of the EIA state total not reported in any sector (nonzero in a few states, e.g., GA, VT). `elec_dg_MW` is their sum and equals the EIA total. |
 | 9 | DG is a negative load: every `elec_dg_*_MW` value is $\leq 0$ (same as `loads`, decision 10). Columns encode units. |
 | 10 | Time index is hourly, tz-aware UTC, named `timestamp`, hour-beginning, 8760 or 8784 rows per year (same as `loads`, decision 9). |
-| 11 | Results are cache-first through `eudoxys/cache`, `package="dgen"`, per county and year, with a cache `version` bumped when the format changes. Years with missing EIA months are returned with `NaN` hours and are not cached. |
+| 11 | Results are cache-first through `eudoxys/cache`, `package="dgen"`, per county and year, with a cache `version` bumped when the format or method changes (1: weather wind speed). Years with missing EIA months are returned with `NaN` hours and are not cached. |
 | 12 | `dgen` does not import `loads`. `loads` imports `dgen` (planned), so the dependency runs one way. `DG.merge` works on any frame with a `timestamp` index and, when present, `elec_total_MW`. |
 
 ## Conventions inherited
@@ -154,7 +154,7 @@ Key: `timestamp`.
 
 ## Files and formats
 
-Cache: `CACHEDIR/dgen/0/ST/COUNTY/DG_YEAR.csv.gz` (5 columns, 8760 rows,
+Cache: `CACHEDIR/dgen/1/ST/COUNTY/DG_YEAR.csv.gz` (5 columns, 8760 rows,
 about 60 kB) and `DG_YEAR_scaling.csv`; `CACHEDIR/dgen/0/population.csv.gz`
 (all counties, about 100 kB). Sizes are estimates. `compile()` writes one
 `County ST` column per county.
@@ -166,13 +166,14 @@ about 60 kB) and `DG_YEAR_scaling.csv`; `CACHEDIR/dgen/0/population.csv.gz`
 | EIA-861M monthly state DG | `eia.Form861m` ✔ |
 | county centroid, time zone | `fips.Counties` ✔ |
 | hourly GHI, DNI, DHI, temperature | `weather.Weather` ✔ |
-| hourly wind speed (cell temperature) | none in `weather.Weather`; a constant `PVSystem.wind_speed_mps` (1 m/s) is used until it is added |
+| hourly wind speed (cell temperature) | `weather.Weather` `wind_mps` ✔ (weather cache version 2, eudoxys/weather#27); older cached weather and the WECC archive files have none, so 1 m/s is used for them |
 | county DG input to `loads` sector models | none; planned PR in `eudoxys/loads` |
 
 ## Known issues to handle
 
-- **Assumption:** wind speed is a constant 1 m/s (override with
-  `PVSystem(wind_speed_mps=...)`); REGROW used NSRDB wind speed.
+- Weather files without `wind_mps` (the WECC archive files and weather
+  cached before eudoxys/weather#27) fall back to 1 m/s. A constant can also
+  be forced with `PVSystem(wind_speed_mps=...)`.
 - **Assumption:** population share stands in for the share of state DG; it
   ignores differences in DG adoption between counties (e.g., income, roof
   stock, utility net metering rules). Override with `weights`.
@@ -193,4 +194,5 @@ about 60 kB) and `DG_YEAR_scaling.csv`; `CACHEDIR/dgen/0/population.csv.gz`
    source (e.g., LBNL Tracking the Sun or utility net-metering counts by
    county)?
 2. Should commercial and industrial DG use a flatter tilt (e.g., 10°)?
-3. Should `weather.Weather` add NSRDB wind speed so cell temperature uses it?
+3. ~~Should `weather.Weather` add NSRDB wind speed so cell temperature uses
+   it?~~ Done in eudoxys/weather#27 (2026-12-17); `dgen` uses `wind_mps`.

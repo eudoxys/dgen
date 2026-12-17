@@ -39,7 +39,8 @@ test_dg.py
 
 `dgen.dg.DG`, `DG.merge`, and `compile`: shape, UTC index, leap years, sign,
 sector sum, monthly energy equal to the share times EIA, scaling table,
-weights, PV settings, missing EIA months, cache round trip, and invalid
+weights, PV settings, weather wind speed, weather without wind speed,
+missing EIA months, cache round trip, and invalid
 arguments (fast); Alameda CA 2018 against EIA (network).
 
 	pytest dgen/_test/test_dg.py
@@ -48,7 +49,8 @@ test_pvwatts.py
 ---------------
 
 `dgen.pvwatts.pvwatts` on clear-sky weather: range, night, noon, effect of
-orientation, temperature and wind, missing data (fast).
+orientation, temperature, weather and fixed wind speed, missing wind
+speed, missing data (fast).
 
 test_smallscale.py
 ------------------

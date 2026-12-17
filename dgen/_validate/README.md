@@ -35,7 +35,10 @@ from the Eudoxys data archive.
 
 ### Results
 
-Run 2026-12-17, `dgen` initial version, pvlib 0.16.1.
+Run 2026-12-17, `dgen` initial version, pvlib 0.16.1. The Alameda 2018
+weather came from the WECC archive, which has no wind speed, so cell
+temperature used the 1 m/s fallback; rerun with NSRDB weather (`weather`
+cache version 2) to include wind speed.
 
 | Metric | dgen residential | ResStock PV |
 | ------ | ---------------: | ----------: |

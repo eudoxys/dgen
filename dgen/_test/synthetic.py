@@ -19,6 +19,7 @@ def weather(state:str,county:str,year:int) -> pd.DataFrame: # pylint: disable=un
         "global_Wpms":sky["ghi"],
         "direct_Wpms":sky["dni"],
         "diffuse_Wpms":sky["dhi"],
+        "wind_mps":3.0,
         },index=index)
 
 def smallscale(year:int|list[int],state:str|None=None,*,source=None,refresh=False,

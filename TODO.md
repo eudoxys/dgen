@@ -12,7 +12,7 @@
 
 - [ ] Sector-specific panel orientation (DESIGN open question 2)
 
-- [ ] NSRDB wind speed in `weather.Weather` for cell temperature (DESIGN open question 3)
+- [x] NSRDB wind speed from `weather.Weather` for cell temperature (see `dgen.pvwatts`)
 
 # Integration
 

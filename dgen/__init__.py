@@ -83,8 +83,8 @@ What is not promised
     does not reflect differences in DG adoption between counties unless
     `weights` are given.
 
-  - All sectors use the same panel orientation, and cell temperature uses a
-    constant wind speed (`weather.Weather` has none).
+  - All sectors use the same panel orientation. Weather without wind speed
+    (older cached or archived files) uses 1 m/s for cell temperature.
 
   - Wind and other non-solar DG are not included.
 

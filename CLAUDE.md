@@ -78,8 +78,9 @@ make docs
 
 ## Known rough edges (don't "fix" silently; mention or ask)
 
-- Wind speed for cell temperature is a constant 1 m/s
-  (`PVSystem.wind_speed_mps`) because `weather.Weather` has no wind speed.
+- Cell temperature uses the weather `wind_mps`; weather files without it
+  (WECC archive files, weather cached before eudoxys/weather#27) fall back
+  to 1 m/s with a warning, and those results are not cached.
 - County share defaults to population share (DESIGN open question 1).
 - All sectors use the same panel orientation (DESIGN open question 2).
 - The monthly scaling factors are reported but not bounded; values far

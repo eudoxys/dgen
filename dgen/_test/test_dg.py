@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from dgen.dg import DG, SECTORS, compile as dg_compile
+from dgen.dg import DG, SECTORS, CACHE_VERSION, compile as dg_compile
 from dgen.pvwatts import PVSystem
 import synthetic # pylint: disable=import-error
 
@@ -54,6 +54,19 @@ def test_monthly_energy_matches_eia(offline): # pylint: disable=unused-argument
     assert np.allclose(energy["elec_dg_other_MW"],0.1*other,rtol=1e-6)
     assert np.allclose(energy["elec_dg_MW"],0.1*eia["tot_mwh"],rtol=1e-6)
 
+def test_no_capacity_keeps_energy(offline):
+    """Energy in a sector with no reported capacity is shaped, not dropped, without a warning"""
+    def smallscale(year,state,**kwargs):
+        data = synthetic.smallscale(year,state,**kwargs)
+        data["tot_mw"] = data["res_mw"] + data["com_mw"] + data["ind_mw"]
+        return data
+    offline("SmallScaleSolar",smallscale)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error",UserWarning)
+        data = DG("CA","Alameda",2018)
+    assert (data["elec_dg_other_MW"] < 0).any()
+    assert np.isnan(data.scaling.xs("other",level="sector")["scaling"]).all()
+
 def test_night_is_zero(offline): # pylint: disable=unused-argument
     """No DG at local midnight"""
     data = DG("CA","Alameda",2018)
@@ -94,12 +107,28 @@ def test_missing_eia_months(offline):
         data = DG("CA","Alameda",2018)
     assert data.loc["2018-03","elec_dg_MW"].notna().all()
     assert data.loc["2018-09","elec_dg_MW"].isna().all()
-    assert not os.path.exists(os.path.join(DG.CACHEDIR,"dgen","0","CA","Alameda","DG_2018.csv.gz"))
+    assert not os.path.exists(os.path.join(DG.CACHEDIR,"dgen",str(CACHE_VERSION),"CA","Alameda","DG_2018.csv.gz"))
+
+def test_weather_wind(offline):
+    """Wind speed from the weather changes the hourly shape, not the monthly energy"""
+    calm = DG("CA","Alameda",2018,system=PVSystem(wind_speed_mps=0.0))
+    windy = DG("CA","Alameda",2018)
+    assert not np.allclose(calm["elec_dg_MW"],windy["elec_dg_MW"])
+    month = _local_month(calm.index)
+    assert np.allclose(calm.groupby(month).sum(),windy.groupby(month).sum(),rtol=1e-6)
+
+def test_weather_without_wind(offline):
+    """Weather without wind speed uses the default, with a warning, and is not cached"""
+    offline("Weather",lambda *args,**kwargs: synthetic.weather(*args,**kwargs).drop("wind_mps",axis=1))
+    with pytest.warns(UserWarning,match="no wind speed"):
+        data = DG("CA","Alameda",2018)
+    assert data.notna().all().all()
+    assert not os.path.exists(os.path.join(DG.CACHEDIR,"dgen",str(CACHE_VERSION),"CA","Alameda","DG_2018.csv.gz"))
 
 def test_cache_roundtrip(offline):
     """A cached year reads back identically, without rebuilding"""
     first = DG("CA","Alameda",2018)
-    assert os.path.exists(os.path.join(DG.CACHEDIR,"dgen","0","CA","Alameda","DG_2018.csv.gz"))
+    assert os.path.exists(os.path.join(DG.CACHEDIR,"dgen",str(CACHE_VERSION),"CA","Alameda","DG_2018.csv.gz"))
     def fail(*args,**kwargs):
         raise AssertionError("weather was read although the result is cached")
     offline("Weather",fail)

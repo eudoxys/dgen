@@ -60,7 +60,7 @@ the Coverage badge above.
 ## Cache build
 
 Results are cached per county and year in
-`CACHEDIR/dgen/0/ST/COUNTY/DG_YEAR.csv.gz`. To build the cache for every
+`CACHEDIR/dgen/1/ST/COUNTY/DG_YEAR.csv.gz`. To build the cache for every
 WECC county from 2018 to last year (slow: one weather year per county and
 year) run
 
