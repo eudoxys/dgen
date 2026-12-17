@@ -1,6 +1,11 @@
-# third-party packages (unpinned unless a pin is needed), e.g.
-# numpy
-# pandas
+# third-party packages (unpinned unless a pin is needed)
+numpy
+pandas
+openpyxl
+pvlib >= 0.13
 
-# sibling Eudoxys packages, e.g.
-# cache @ git+https://github.com/eudoxys/cache
+# sibling Eudoxys packages
+cache @ git+https://github.com/eudoxys/cache
+fips @ git+https://github.com/eudoxys/fips
+eia @ git+https://github.com/eudoxys/eia
+weather @ git+https://github.com/eudoxys/weather

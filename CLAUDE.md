@@ -1,16 +1,23 @@
 # CLAUDE.md
 
-Guidance for Claude when working in the `eudoxys/{{{PACKAGE}}}` repository.
+Guidance for Claude when working in the `eudoxys/dgen` repository.
 General Eudoxys package conventions are in the `eudoxys-package` skill; this
 file records only what is specific to this package.
 
 ## What this is
 
-One paragraph: purpose, Python version, maturity, main inputs/outputs.
+`dgen` is a Python 3.12 package (alpha) that estimates the hourly
+behind-the-meter solar distributed generation (DG) of a US county by sector,
+as a negative load in MW. It is the county version of the REGROW DG solar
+time series (`slacgismo/regrow`, `data/dg_solar_timeseries/`): EIA-861M
+monthly state capacity and generation, allocated to the county (population
+share by default), shaped hourly by PVWatts on the county's NSRDB weather,
+and rescaled monthly to the allocated EIA generation. Its output is meant to
+replace the ResStock/ComStock PV in the `loads` sector models.
 
-- Docs site: https://www.eudoxys.com/{{{PACKAGE}}} (pdoc from docstrings)
+- Docs site: https://www.eudoxys.com/dgen (pdoc from docstrings)
 - Maintainer: David P. Chassin
-- CLI entry point: `{{{PACKAGE}}}` -> `{{{PACKAGE}}}.cli:main`
+- CLI entry point: `dgen` -> `dgen.cli:main`
 
 ## Where things are
 
@@ -19,37 +26,74 @@ One paragraph: purpose, Python version, maturity, main inputs/outputs.
 - `DESIGN.md`: agreed design, numbered decisions, and planned modules. Follow
   its decisions; ask before departing from one.
 
-Sibling Eudoxys dependencies and what each provides.
+Sibling Eudoxys dependencies: `eia` (`Form861m`, EIA-861M small-scale
+solar), `fips` (`Counties`: validation, centroid, `TZOFFSET`, `FIPS`),
+`weather` (`Weather`: NSRDB hourly weather), `cache` (local cache and the
+Eudoxys data archives). `dgen` must not import `loads` (`loads` will import
+`dgen`; DESIGN decision 12).
 
 ## Core conventions
 
-Patterns every module follows (base classes, caching, argument names,
-column/field naming, units and sign conventions, index/time conventions,
-how missing data is handled).
+- Data classes subclass `pd.DataFrame` and do their work in `__init__`
+  (`SmallScaleSolar`, `Population`, `DG`), as in `loads`.
+- Cache-first: `Cache(package="dgen",version=CACHE_VERSION,path=[ST,COUNTY,...])`,
+  read only after `cache.download()`, delete and rebuild on read errors,
+  `CACHEDIR` class attribute and `refresh` argument. Results with
+  non-default `weights`, `system` or `source`, and years with missing EIA
+  months, are not cached.
+- Columns: `elec_dg_{residential,commercial,industrial,other}_MW` and
+  `elec_dg_MW` (their sum); every value $\leq 0$ (DG is a negative load,
+  as in `loads`).
+- Index: hourly, tz-aware UTC, hour-beginning, named `timestamp`.
+- Months for the EIA rescaling are local standard time months (`fips`
+  `TZOFFSET`); the leading UTC hours of a year that are local December of
+  the previous year are counted in January.
+- Location arguments are `state` (two letters) and `county` (as in
+  `fips.Counties`, without "County"); `compile` columns are `"County ST"`.
 
 ## Style
 
-House style details that differ from defaults.
+- 4-space indent, no spaces after commas in calls (`f(a,b,c=1)`), as in
+  `loads`.
+- pdoc docstrings with dashed-underline sections; `@private` hides helpers.
+- Module-level `_logger = logging.getLogger(__file__)`; DEBUG for cache
+  hits/misses.
 
 ## Build, test, docs
 
 ```bash
 python3.12 -m venv .venv && . .venv/bin/activate
 pip install --upgrade pip && pip install -e . pytest
-pytest
+pytest -m "not network"   # fast, offline (synthetic inputs, a few seconds)
+pytest                    # also EIA, Census and weather downloads
+pytest --cov      # with coverage (pip install pytest-cov; config in pyproject.toml)
 make docs
 ```
 
-What is slow, what needs network or credentials, what CI runs.
+- The network tests download EIA-861M 2018, the Census county population
+  files, and Alameda CA 2018 weather. Weather not in the Eudoxys data
+  archive needs NSRDB credentials in `~/.nsrdb/credentials.json`.
+- CI: `validate.yaml` (non-editable install, pylint, pytest with coverage);
+  `deploy-pages.yaml` publishes the docs and coverage report.
 
 ## Known rough edges (don't "fix" silently; mention or ask)
 
-- ...
+- Wind speed for cell temperature is a constant 1 m/s
+  (`PVSystem.wind_speed_mps`) because `weather.Weather` has no wind speed.
+- County share defaults to population share (DESIGN open question 1).
+- All sectors use the same panel orientation (DESIGN open question 2).
+- The monthly scaling factors are reported but not bounded; values far
+  from 1 point at weather or capacity differences, not errors in the code.
+- `loads` does not use `dgen` yet; `DG.merge` is the intended entry point.
 
 ## Working rules
 
-- What must not be committed; which checked-in data is curated.
-- What to update when a public API changes (docstring example, README,
-  `DESIGN.md`).
-- Update `MANIFEST.md` when adding, moving, or deleting files.
-- The conventional small test case; avoid full rebuilds unprompted.
+- Never commit cache files or downloads (`dgen/.gitignore`).
+- When a public signature or column changes, update the module docstring
+  example (with real output), `dgen/__init__.py`, `README.md`, and
+  `DESIGN.md` in the same PR.
+- Update `MANIFEST.md` when adding, moving, or deleting files; run
+  `python .github/check_manifest.py`.
+- The conventional small case is Alameda CA 2018. Don't run `compile` or
+  `python3 -m dgen.dg` for the whole WECC unprompted (hours of weather
+  downloads).
