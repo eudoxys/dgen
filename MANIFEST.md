@@ -15,7 +15,8 @@ Update this file in the same PR that adds, moves, or deletes a file.
 
 - Change the method or an output column: `dgen/dg.py`; module docstring example, `dgen/__init__.py` Description and Data, `README.md`, `DESIGN.md`; test in `dgen/_test/test_dg.py`
 - Change the PV model or its defaults: `dgen/pvwatts.py` (`PVSystem`); `DESIGN.md` decision 4; test in `dgen/_test/test_pvwatts.py`
-- Change the county allocation: `dgen/population.py` or `DG._weight` in `dgen/dg.py`; `DESIGN.md` decision 3
+- Change the county allocation: `dgen/allocation.py` (`shares`); `DESIGN.md` decision 3; test in `dgen/_test/test_allocation.py`
+- Change how OEDI roof data is read or summarized: `dgen/rooftop.py`; `DESIGN.md` decisions 13, 13b; test in `dgen/_test/test_rooftop.py`
 - Change how EIA data is read: `dgen/smallscale.py`; test in `dgen/_test/test_smallscale.py`
 - Add a CLI option: `dgen/cli.py`, `dgen/__init__.py` Syntax section; test in `dgen/_test/test_cli.py`
 - Fix a fast test: synthetic inputs are in `dgen/_test/synthetic.py`, wired by the `offline` fixture in `dgen/_test/conftest.py`
@@ -30,8 +31,10 @@ Update this file in the same PR that adds, moves, or deletes a file.
 | `dgen/cli.py` | CLI `main()` | entry point `dgen`; tested by `_test/test_cli.py` |
 | `dgen/dg.py` | `DG`, `DG.merge`, `compile` | `__main__` rebuilds the WECC cache; tested by `_test/test_dg.py` |
 | `dgen/smallscale.py` | `SmallScaleSolar` (EIA-861M) | tested by `_test/test_smallscale.py` |
-| `dgen/population.py` | `Population` (Census) and county shares | tested by `_test/test_population.py` |
-| `dgen/pvwatts.py` | `PVSystem`, `pvwatts` | tested by `_test/test_pvwatts.py` |
+| `dgen/population.py` | `Population` (Census) and population shares | tested by `_test/test_population.py` |
+| `dgen/rooftop.py` | `Rooftop` OEDI PV Rooftop county summary, `partitions` | `__main__` builds states; tested by `_test/test_rooftop.py` |
+| `dgen/allocation.py` | `HousingUnits`, `FloorArea`, `shares` | tested by `_test/test_allocation.py` |
+| `dgen/pvwatts.py` | `PVSystem`, `pvwatts`, `pvwatts_mix` | tested by `_test/test_pvwatts.py` |
 
 ## Tests and validation
 

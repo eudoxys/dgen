@@ -2,11 +2,13 @@
 
 The `DG` data frame holds the hourly small-scale (behind-the-meter) solar
 generation of a county by sector, as a negative load. It allocates the
-monthly EIA-861M state data to the county (`dgen.smallscale`,
-`dgen.population`), simulates its hourly output with PVWatts
-(`dgen.pvwatts`), and rescales each month of the simulation to the
-allocated EIA generation, following the REGROW DG solar time series method
-for busses.
+monthly EIA-861M state data (`dgen.smallscale`) to the county by its
+developable roof area from the OEDI PV Rooftop Database, or by its housing
+units or floor area where OEDI has no data (`dgen.allocation`), simulates
+its hourly output with PVWatts (`dgen.pvwatts`) using the OEDI roof tilts
+and aspects of the county when available (`dgen.rooftop`), and rescales
+each month of the simulation to the allocated EIA generation, following the
+REGROW DG solar time series method for busses.
 
 Examples
 --------
@@ -23,18 +25,18 @@ To get the 2018 hourly DG of Alameda County CA use
 which outputs
 
     timestamp               2018-06-21 18:00:00+00:00  2018-06-21 19:00:00+00:00  \\
-    elec_dg_residential_MW                   -135.005                   -142.447
-    elec_dg_commercial_MW                     -53.268                    -56.205
-    elec_dg_industrial_MW                     -31.430                    -33.162
+    elec_dg_residential_MW                   -130.264                   -137.438
+    elec_dg_commercial_MW                     -57.599                    -60.771
+    elec_dg_industrial_MW                     -33.985                    -35.857
     elec_dg_other_MW                            0.000                      0.000
-    elec_dg_MW                               -219.703                   -231.814
+    elec_dg_MW                               -221.848                   -234.065
 
     timestamp               2018-06-21 20:00:00+00:00
-    elec_dg_residential_MW                   -142.365
-    elec_dg_commercial_MW                     -56.172
-    elec_dg_industrial_MW                     -33.143
+    elec_dg_residential_MW                   -137.452
+    elec_dg_commercial_MW                     -60.778
+    elec_dg_industrial_MW                     -35.860
     elec_dg_other_MW                            0.000
-    elec_dg_MW                               -231.681
+    elec_dg_MW                               -234.090
 
 The monthly comparison of the PVWatts simulation with EIA is
 
@@ -42,12 +44,12 @@ The monthly comparison of the PVWatts simulation with EIA is
 
 which outputs
 
-                 capacity_MW  simulated_MWh  actual_MWh  scaling
-    sector                                                      
-    commercial        72.642      15867.952   13698.551    0.863
-    industrial        41.845       9140.514    8082.530    0.884
-    other              0.000          0.000       0.000      NaN
-    residential      190.011      41505.773   34718.022    0.836
+                 share  capacity_MW  simulated_MWh  actual_MWh  scaling
+    sector                                                             
+    commercial   0.047       80.941      17774.673   15263.555    0.859
+    industrial   0.047       46.625      10238.854    9005.927    0.880
+    other        0.047        0.000          0.000       0.000      NaN
+    residential  0.042      188.924      41487.525   34519.486    0.832
 
 To put the residential DG into a `loads` residential frame in place of the
 ResStock PV use
@@ -101,8 +103,9 @@ from fips import Counties
 from weather import Weather
 
 from dgen.smallscale import SmallScaleSolar
-from dgen.population import Population
-from dgen.pvwatts import PVSystem, pvwatts
+from dgen.allocation import shares
+from dgen.rooftop import Rooftop
+from dgen.pvwatts import PVSystem, pvwatts_mix
 
 _logger = logging.getLogger(__file__)
 
@@ -114,8 +117,8 @@ SECTORS = {
 }
 """Sectors and their EIA-861M column prefixes (`other` is the total less the others)"""
 
-CACHE_VERSION = 1
-"""@private Cache schema version (1: wind speed from the weather)"""
+CACHE_VERSION = 2
+"""@private Cache schema version (1: wind speed from the weather; 2: OEDI roofs, share column)"""
 
 class DG(pd.DataFrame):
     """County distributed generation data frame
@@ -143,6 +146,7 @@ class DG(pd.DataFrame):
         weights:float|dict[str,float]|None=None,
         system:PVSystem=PVSystem(),
         source:str|None=None,
+        rooftop:bool=True,
         refresh:bool=False,
         ):
         """Construct a county distributed generation data frame
@@ -159,12 +163,19 @@ class DG(pd.DataFrame):
 
           - `weights`: share of the state DG allocated to the county, either
             one value for all sectors or a dictionary of values by sector
-            (missing sectors use the default); the default is the county's
-            share of the state population (`Population.share`)
+            (missing sectors use the default); the default is
+            `dgen.allocation.shares`
 
-          - `system`: PV system settings (`dgen.pvwatts.PVSystem`)
+          - `system`: PV system settings (`dgen.pvwatts.PVSystem`); its tilt
+            and azimuth are used only when the county has no OEDI roof data
+            or `rooftop` is `False`
 
           - `source`: local EIA-861M data file (see `SmallScaleSolar`)
+
+          - `rooftop`: use the OEDI PV Rooftop data (`dgen.rooftop`) for the
+            default share and the PV orientations of covered counties; when
+            `False`, the share uses housing units or floor area and the
+            orientation is that of `system`
 
           - `refresh`: regenerate the cached results
 
@@ -172,7 +183,8 @@ class DG(pd.DataFrame):
         -------
 
         The data frame has 8760 rows per year (8784 in leap years). Results
-        with non-default `weights`, `system` or `source` are not cached.
+        with non-default `weights`, `system`, `source` or `rooftop` are not
+        cached.
 
         Raises
         ------
@@ -192,7 +204,7 @@ class DG(pd.DataFrame):
         if not isinstance(system,PVSystem):
             raise ValueError(f"{system=} is not a PVSystem")
         info = counties.loc[(state,county)]
-        cacheable = weights is None and system == PVSystem() and source is None
+        cacheable = weights is None and system == PVSystem() and source is None and rooftop
 
         if self.CACHEDIR:
             Cache.CACHEDIR = self.CACHEDIR
@@ -200,7 +212,7 @@ class DG(pd.DataFrame):
         data,scaling = [],[]
         for item in years:
             result = self._get_year(state,county,info,item,weights,system,source,
-                refresh,cacheable)
+                rooftop,refresh,cacheable)
             data.append(result[0])
             scaling.append(result[1])
 
@@ -212,7 +224,8 @@ class DG(pd.DataFrame):
         """Monthly comparison of the simulation with EIA
 
         The data frame is indexed by local `month` and `sector`, and has the
-        columns `capacity_MW` (allocated EIA capacity), `simulated_MWh`
+        columns `share` (county share of the state), `capacity_MW`
+        (allocated EIA capacity), `simulated_MWh`
         (PVWatts output of that capacity), `actual_MWh` (allocated EIA
         generation), and `scaling`, the factor applied to the simulation
         (`actual_MWh / simulated_MWh`, `NaN` when either is zero or missing).
@@ -244,7 +257,7 @@ class DG(pd.DataFrame):
             sectors, i.e., `elec_dg_MW`)
 
           - `**kwargs`: other `DG` arguments (`weights`, `system`, `source`,
-            `refresh`)
+            `rooftop`, `refresh`)
 
         Returns
         -------
@@ -281,6 +294,7 @@ class DG(pd.DataFrame):
         weights:float|dict|None,
         system:PVSystem,
         source:str|None,
+        rooftop:bool,
         refresh:bool,
         cacheable:bool,
         ) -> tuple[pd.DataFrame,pd.DataFrame]:
@@ -302,7 +316,7 @@ class DG(pd.DataFrame):
                 scache.delete()
                 _logger.debug(f"{cache=} {err}")
 
-        data,scaling,complete = cls._build(state,county,info,year,weights,system,source)
+        data,scaling,complete = cls._build(state,county,info,year,weights,system,source,rooftop)
 
         # incomplete years (missing EIA months or weather without wind
         # speed) are not cached so they are rebuilt later
@@ -321,6 +335,7 @@ class DG(pd.DataFrame):
         weights:float|dict|None,
         system:PVSystem,
         source:str|None,
+        rooftop:bool,
         ) -> tuple[pd.DataFrame,pd.DataFrame,bool]:
         """@private Build a year of county DG, its scaling, and whether the weather has wind speed"""
         index = cls._year_range(year)
@@ -339,7 +354,10 @@ class DG(pd.DataFrame):
         weather[irradiance] = weather[irradiance].fillna(0.0)
         weather["temperature_degF"] = weather["temperature_degF"].interpolate(limit_direction="both")
         complete = "wind_mps" in weather.columns or system.wind_speed_mps is not None
-        output = pvwatts(weather,float(info["LAT"]),float(info["LON"]),system)
+        orientations = Rooftop.orientations(state,county) if rooftop else None
+        if orientations is None:
+            orientations = [(system.tilt_deg,system.azimuth_deg,1.0)]
+        output = pvwatts_mix(weather,float(info["LAT"]),float(info["LON"]),orientations,system)
         simulated = output.groupby(month).sum().reindex(months).fillna(0.0) # MWh per MW
 
         # monthly state data
@@ -350,9 +368,15 @@ class DG(pd.DataFrame):
         if len(missing):
             warn(f"EIA-861M has no {state} data for {', '.join(str(x) for x in missing)}")
 
+        defaults = None
         data,scaling = {},[]
         for sector,prefix in SECTORS.items():
-            share = cls._weight(state,county,year,sector,weights)
+            if weights is None or (isinstance(weights,dict) and sector not in weights):
+                if defaults is None:
+                    defaults = shares(state,year,rooftop=rooftop).loc[info["FIPS"]]
+                share = cls._check(sector,defaults[sector])
+            else:
+                share = cls._check(sector,weights[sector] if isinstance(weights,dict) else weights)
             if prefix is None:
                 capacity = eia["tot_mw"] - eia[[f"{x}_mw" for x in SECTORS.values() if x]].sum(axis=1)
                 energy = eia["tot_mwh"] - eia[[f"{x}_mwh" for x in SECTORS.values() if x]].sum(axis=1)
@@ -379,6 +403,7 @@ class DG(pd.DataFrame):
             scaling.append(pd.DataFrame({
                 "month":months,
                 "sector":sector,
+                "share":share,
                 "capacity_MW":capacity.values,
                 "simulated_MWh":sim_mwh.values,
                 "actual_MWh":energy.values,
@@ -392,20 +417,8 @@ class DG(pd.DataFrame):
         return data[cls.COLUMNS],scaling,complete
 
     @staticmethod
-    def _weight(
-        state:str,
-        county:str,
-        year:int,
-        sector:str,
-        weights:float|dict|None,
-        ) -> float:
-        """@private County share of the state DG of a sector"""
-        if isinstance(weights,dict) and sector in weights:
-            value = weights[sector]
-        elif weights is not None and not isinstance(weights,dict):
-            value = weights
-        else:
-            value = Population.share(state,county,year)
+    def _check(sector:str,value:float) -> float:
+        """@private Check a county share"""
         value = float(value)
         if not 0.0 <= value <= 1.0:
             raise ValueError(f"{sector} weight {value=} is not between 0 and 1")

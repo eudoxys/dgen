@@ -3,7 +3,8 @@
 The `pvwatts` function gives the hourly DC output of 1 MW of fixed rooftop
 PV from a `weather.Weather` data frame, using the same pvlib model steps and
 settings as the REGROW `run_pvwatts_dg.py` script. `PVSystem` holds the
-settings.
+settings. `pvwatts_mix` splits the capacity among several orientations,
+e.g., the roof aspect classes of `dgen.rooftop.Rooftop`.
 
 Examples
 --------
@@ -173,3 +174,43 @@ def pvwatts(
 
     pdc = pvlib.pvsystem.pvwatts_dc(transmitted,temp_cell,1.0,system.gamma_pdc)
     return pd.Series(pdc,index=index,name="pdc_MWpMW").fillna(0.0).clip(lower=0.0)
+
+def pvwatts_mix(
+    weather:pd.DataFrame,
+    lat:float,
+    lon:float,
+    orientations:list[tuple[float,float,float]],
+    system:PVSystem=PVSystem(),
+    ) -> pd.Series:
+    """Simulate the DC output of 1 MW of PV split among orientations
+
+    Arguments
+    ---------
+
+      - `weather`: hourly weather (see `pvwatts`)
+
+      - `lat`: latitude (degrees north)
+
+      - `lon`: longitude (degrees east)
+
+      - `orientations`: `(tilt_deg,azimuth_deg,weight)` of each part of the
+        capacity (e.g., `dgen.rooftop.Rooftop.orientations`); weights are
+        normalized to sum to 1
+
+      - `system`: other PV system settings (its tilt and azimuth are not
+        used)
+
+    Returns
+    -------
+
+      - `pd.Series`: DC output (MW per MW of capacity) on the index of
+        `weather`
+    """
+    total = sum(x[2] for x in orientations)
+    if not orientations or total <= 0:
+        raise ValueError("orientations have no weight")
+    result = None
+    for tilt,azimuth,weight in orientations:
+        output = pvwatts(weather,lat,lon,system._replace(tilt_deg=tilt,azimuth_deg=azimuth)) * (weight / total)
+        result = output if result is None else result + output
+    return result.rename("pdc_MWpMW")

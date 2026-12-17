@@ -76,7 +76,8 @@ def test_scaling(offline): # pylint: disable=unused-argument
     """Scaling holds capacity, simulated and actual energy, and their ratio"""
     data = DG("CA","Alameda",2018)
     scaling = data.scaling
-    assert list(scaling.columns) == ["capacity_MW","simulated_MWh","actual_MWh","scaling"]
+    assert list(scaling.columns) == ["share","capacity_MW","simulated_MWh","actual_MWh","scaling"]
+    assert np.allclose(scaling["share"],0.1)
     assert len(scaling) == 12 * len(SECTORS)
     residential = scaling.xs("residential",level="sector")
     assert np.allclose(residential["capacity_MW"],10.0)
@@ -108,6 +109,21 @@ def test_missing_eia_months(offline):
     assert data.loc["2018-03","elec_dg_MW"].notna().all()
     assert data.loc["2018-09","elec_dg_MW"].isna().all()
     assert not os.path.exists(os.path.join(DG.CACHEDIR,"dgen",str(CACHE_VERSION),"CA","Alameda","DG_2018.csv.gz"))
+
+def test_roof_orientations(offline):
+    """OEDI orientations of covered counties set the hourly shape, not the monthly energy"""
+    import dgen.dg # pylint: disable=import-outside-toplevel
+    base = DG("CA","Alameda",2018)
+    offline("Rooftop",type("Roofs",(),{"orientations":classmethod(
+        lambda cls,s,c: [(10.0,180.0,0.5),(30.0,90.0,0.25),(30.0,270.0,0.25)])}))
+    mixed = DG("CA","Alameda",2018,refresh=True)
+    assert not np.allclose(base["elec_dg_MW"],mixed["elec_dg_MW"])
+    month = _local_month(base.index)
+    assert np.allclose(base.groupby(month).sum(),mixed.groupby(month).sum(),rtol=1e-6)
+    # rooftop=False ignores OEDI orientations and is not cached
+    plain = DG("CA","Alameda",2018,rooftop=False)
+    assert np.allclose(plain["elec_dg_MW"],base["elec_dg_MW"],atol=1e-5)
+    assert dgen.dg.DG is DG
 
 def test_weather_wind(offline):
     """Wind speed from the weather changes the hourly shape, not the monthly energy"""
@@ -190,13 +206,14 @@ def test_alameda_2018():
     """Alameda CA 2018 from EIA, Census, and NSRDB: shape, sign, and EIA energy"""
     # pylint: disable=import-outside-toplevel
     from dgen.smallscale import SmallScaleSolar
-    from dgen.population import Population
+    from dgen.allocation import shares
     data = DG("CA","Alameda",2018)
     assert data.shape == (8760,len(DG.COLUMNS))
     assert data.notna().all().all() and (data.values <= 0).all()
-    share = Population.share("CA","Alameda",2018)
+    share = shares("CA",2018).loc["06001"]
+    assert share["method"] == "oedi"
     eia = SmallScaleSolar(2018,"CA")
-    energy = -data["elec_dg_MW"].groupby(_local_month(data.index)).sum()
-    assert np.allclose(energy.values,share*eia["tot_mwh"].values,rtol=1e-5)
+    energy = -data["elec_dg_residential_MW"].groupby(_local_month(data.index)).sum()
+    assert np.allclose(energy.values,share["residential"]*eia["res_mwh"].values,rtol=1e-5)
     scaling = data.scaling.xs("residential",level="sector")["scaling"]
     assert scaling.between(0.5,1.5).all()

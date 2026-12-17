@@ -3,6 +3,10 @@ numpy
 pandas
 openpyxl
 pvlib >= 0.13
+pyarrow
+geopandas
+shapely >= 2.0
+python-calamine
 
 # sibling Eudoxys packages
 cache @ git+https://github.com/eudoxys/cache

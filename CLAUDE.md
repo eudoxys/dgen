@@ -10,8 +10,10 @@ file records only what is specific to this package.
 behind-the-meter solar distributed generation (DG) of a US county by sector,
 as a negative load in MW. It is the county version of the REGROW DG solar
 time series (`slacgismo/regrow`, `data/dg_solar_timeseries/`): EIA-861M
-monthly state capacity and generation, allocated to the county (population
-share by default), shaped hourly by PVWatts on the county's NSRDB weather,
+monthly state capacity and generation, allocated to the county by its
+developable roof area from the OEDI PV Rooftop Database (housing units or
+floor area where OEDI has no data), shaped hourly by PVWatts on the county's
+NSRDB weather with the OEDI roof tilt and aspect mix (20° south otherwise),
 and rescaled monthly to the allocated EIA generation. Its output is meant to
 replace the ResStock/ComStock PV in the `loads` sector models.
 
@@ -30,12 +32,18 @@ Sibling Eudoxys dependencies: `eia` (`Form861m`, EIA-861M small-scale
 solar), `fips` (`Counties`: validation, centroid, `TZOFFSET`, `FIPS`),
 `weather` (`Weather`: NSRDB hourly weather), `cache` (local cache and the
 Eudoxys data archives). `dgen` must not import `loads` (`loads` will import
-`dgen`; DESIGN decision 12).
+`dgen`; DESIGN decision 12), so housing units and floor area readers are
+duplicated in `dgen.allocation`.
+
+External data: OEDI PV Rooftop (`s3://oedi-data-lake/pv-rooftop/`, read
+with HTTP range requests in `dgen.rooftop`), OEDI 906 floor area, Census
+housing units, population, block-group centers and county boundaries.
 
 ## Core conventions
 
 - Data classes subclass `pd.DataFrame` and do their work in `__init__`
-  (`SmallScaleSolar`, `Population`, `DG`), as in `loads`.
+  (`SmallScaleSolar`, `Population`, `Rooftop`, `HousingUnits`,
+  `FloorArea`, `DG`), as in `loads`.
 - Cache-first: `Cache(package="dgen",version=CACHE_VERSION,path=[ST,COUNTY,...])`,
   read only after `cache.download()`, delete and rebuild on read errors,
   `CACHEDIR` class attribute and `refresh` argument. Results with
@@ -71,7 +79,9 @@ make docs
 ```
 
 - The network tests download EIA-861M 2018, the Census county population
-  files, and Alameda CA 2018 weather. Weather not in the Eudoxys data
+  and housing files, floor area, the Dover DE PVRDB partition, and Alameda
+  CA 2018 weather; `test_dg.py::test_alameda_2018` also builds the
+  California OEDI summary (about 1 GB and 5 minutes on an empty cache). Weather not in the Eudoxys data
   archive needs NSRDB credentials in `~/.nsrdb/credentials.json`.
 - CI: `validate.yaml` (non-editable install, pylint, pytest with coverage);
   `deploy-pages.yaml` publishes the docs and coverage report.
@@ -81,8 +91,11 @@ make docs
 - Cell temperature uses the weather `wind_mps`; weather files without it
   (WECC archive files, weather cached before eudoxys/weather#27) fall back
   to 1 m/s with a warning, and those results are not cached.
-- County share defaults to population share (DESIGN open question 1).
-- All sectors use the same panel orientation (DESIGN open question 2).
+- Covered counties use one OEDI roof area and orientation mix for all
+  sectors (OEDI has no building types).
+- `Rooftop.COVERAGE` (25%) is a judgment call (DESIGN open question 4).
+- Some PVRDB partitions are empty (`losangeles_ca_07`) or lack an extent
+  table (`andrewsafb_dc_12`, `tampa_fl_13`); see DESIGN known issues.
 - The monthly scaling factors are reported but not bounded; values far
   from 1 point at weather or capacity differences, not errors in the code.
 - `loads` does not use `dgen` yet; `DG.merge` is the intended entry point.
@@ -95,6 +108,7 @@ make docs
   `DESIGN.md` in the same PR.
 - Update `MANIFEST.md` when adding, moving, or deleting files; run
   `python .github/check_manifest.py`.
-- The conventional small case is Alameda CA 2018. Don't run `compile` or
-  `python3 -m dgen.dg` for the whole WECC unprompted (hours of weather
-  downloads).
+- The conventional small case is Alameda CA 2018 (the smallest OEDI
+  partition is `dover_de_09`). Don't run `compile`, `python3 -m dgen.dg`,
+  or `python3 -m dgen.rooftop` for many states unprompted (hours of weather
+  and lidar downloads).

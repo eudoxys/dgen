@@ -14,11 +14,12 @@ writes the 2018 hourly residential DG of Alameda County CA to
 
 prints the monthly comparison of the PVWatts simulation with EIA
 
-                         capacity_MW  simulated_MWh   actual_MWh  scaling
+                            share  capacity_MW  simulated_MWh    actual_MWh   scaling
     month   sector
-    2018-01 residential   174.640322   19009.102776  17381.95850  0.91440
-    2018-02 residential   177.152027   21749.689096  19317.62600  0.88818
+    2018-01 residential  0.042018   174.910821   13068.138984  17409.417459  1.332203
+    2018-02 residential  0.042018   177.426537   22784.254877  19348.106029  0.849188
     ...
+    2018-12 residential  0.042018   206.700332   16925.507458  19710.434404  1.164540
 """
 
 import sys

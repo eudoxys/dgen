@@ -16,14 +16,16 @@ import numpy as np
 import pandas as pd
 
 from cache import Cache
-from dgen import DG, Population, SmallScaleSolar
+from fips import County
+from dgen import DG, SmallScaleSolar, shares, Rooftop
 
 def main(state:str="CA",county:str="Alameda",year:int=2018) -> pd.DataFrame:
     """Compute the validation metrics"""
     warnings.simplefilter("ignore")
 
     dg = DG(state,county,year)
-    share = Population.share(state,county,year)
+    allocation = shares(state,year).loc[County(ST=state,COUNTY=county).FIPS]
+    share = allocation["residential"]
     eia = SmallScaleSolar(year,state).droplevel("state")
 
     # ResStock residential PV (loads cache file, negative MW)
@@ -58,7 +60,8 @@ def main(state:str="CA",county:str="Alameda",year:int=2018) -> pd.DataFrame:
     expected = share * eia["res_mwh"].sum()
     scaling = dg.scaling.xs("residential",level="sector")["scaling"]
     check = {
-        "population_share":share,
+        "method":allocation["method"],
+        "residential_share":share,
         "allocated_EIA_MWh":expected,
         "energy_error_pc":100 * (rows["dgen residential"]["energy_MWh"] - expected) / expected,
         "scaling_min":scaling.min(),
@@ -66,11 +69,14 @@ def main(state:str="CA",county:str="Alameda",year:int=2018) -> pd.DataFrame:
         "scaling_max":scaling.max(),
         }
 
+    orientations = Rooftop.orientations(state,county) if allocation["method"] == "oedi" else None
     with pd.option_context("display.width",None,"display.float_format","{:.4g}".format):
         print(f"{county} {state} {year}\n")
         print(metrics,"\n")
         print(pd.Series(shape,name="normalized hourly shape"),"\n")
-        print(pd.Series(check,name="EIA allocation"))
+        print(pd.Series(check,name="EIA allocation"),"\n")
+        print("orientations (tilt, azimuth, weight):",
+            [(round(t,1),a,round(w,3)) for t,a,w in orientations] if orientations else "20/180 (no OEDI data)")
     return metrics
 
 if __name__ == "__main__":

@@ -2,15 +2,17 @@
 
 - [x] EIA-861M state small-scale solar by sector (see `dgen.smallscale`)
 
-- [x] County allocation by population share, with caller weights (see `dgen.population`, `dgen.dg.DG`)
+- [x] County allocation by OEDI roof area, housing units and floor area, with caller weights (see `dgen.allocation`, `dgen.rooftop`)
 
 - [x] PVWatts hourly shape with the REGROW settings (see `dgen.pvwatts`)
 
 - [x] Monthly rescaling to EIA and scaling report (see `dgen.dg.DG.scaling`)
 
-- [ ] Decide the default county share (DESIGN open question 1)
+- [x] OEDI roof tilt and aspect mix for covered counties (see `dgen.rooftop`, `dgen.pvwatts.pvwatts_mix`)
 
-- [ ] Sector-specific panel orientation (DESIGN open question 2)
+- [ ] Review the 25% coverage threshold (DESIGN open question 4)
+
+- [ ] Archive the OEDI partition summaries so users don't rebuild them
 
 - [x] NSRDB wind speed from `weather.Weather` for cell temperature (see `dgen.pvwatts`)
 

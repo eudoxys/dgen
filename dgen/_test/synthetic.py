@@ -36,3 +36,12 @@ def smallscale(year:int|list[int],state:str|None=None,*,source=None,refresh=Fals
     if not rows:
         return pd.DataFrame(columns=SmallScaleSolar.COLUMNS)
     return pd.DataFrame(rows).set_index(["month","state"])[SmallScaleSolar.COLUMNS]
+
+def shares(state:str,year:int,*,rooftop:bool=True) -> pd.DataFrame: # pylint: disable=unused-argument
+    """Synthetic county shares: 0.1 for every county and sector"""
+    from fips import Counties # pylint: disable=import-outside-toplevel
+    fips = Counties(state)["FIPS"]
+    data = pd.DataFrame({x:0.1 for x in ["residential","commercial","industrial","other"]},
+        index=pd.Index(fips.values,name="FIPS"))
+    data["method"] = "oedi" if rooftop else "fallback"
+    return data

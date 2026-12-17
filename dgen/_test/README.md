@@ -19,16 +19,20 @@ CI runs the tests with coverage; the report for `main` is published at
 https://www.eudoxys.com/dgen/coverage/. Coverage is informational.
 
 The fast tests use the `offline` fixture (`conftest.py`), which replaces
-the weather, EIA, and population inputs of `dgen.dg` with the synthetic
-ones in `synthetic.py` (clear-sky weather at the Alameda CA centroid, fixed
-EIA values, a population share of 0.1), points the cache at a temporary
+the weather, EIA, allocation and roof inputs of `dgen.dg` with the
+synthetic ones in `synthetic.py` (clear-sky weather at the Alameda CA
+centroid, fixed EIA values, a share of 0.1, no OEDI roofs), points the cache
+at a temporary
 folder, and turns off the cache archives.
 
 The network tests (marked `network`) download EIA-861M 2018 (about 1 MB),
-the Census county population files (about 6 MB), and the 2018 NSRDB weather
+the Census county population and housing unit files (about 7 MB), the OEDI
+floor area of the West region (20 MB), the PVRDB partition index (reads
+about 1.6 GB of lidar extents), the Dover DE and California PVRDB partitions
+(about 1 GB, several minutes), and the 2018 NSRDB weather
 of Alameda CA (from the Eudoxys data archive, or from the NSRDB, which
 needs credentials in `~/.nsrdb/credentials.json`; see `weather`). They take
-about a minute on an empty cache.
+10 to 15 minutes on an empty cache and seconds once cached.
 
 Environment variables:
 
@@ -57,6 +61,20 @@ test_smallscale.py
 
 `dgen.smallscale.SmallScaleSolar` from a local file in the REGROW
 `wecc_dg_solar.csv` layout (fast) and from EIA (network).
+
+test_rooftop.py
+---------------
+
+`dgen.rooftop.Rooftop` coverage, areas, tilts and orientations from
+synthetic partition summaries, the WKT vertex parser and the HTTP range
+reader (fast); the Dover DE partition (network).
+
+test_allocation.py
+------------------
+
+`dgen.allocation.shares` ratio-to-OEDI rule and fallback on synthetic
+tables (fast); housing units (Connecticut, Alaska), floor area and the
+California shares (network).
 
 test_population.py
 ------------------

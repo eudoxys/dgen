@@ -2,8 +2,8 @@
 
 The `Population` data frame holds the Census resident population estimates
 of US counties from 2010 to 2024. `Population.share` gives the fraction of
-the state population that lives in a county, which `dgen.dg.DG` uses by
-default to allocate state small-scale solar to counties.
+the state population that lives in a county; `dgen.allocation.HousingUnits`
+uses it for counties missing from the Census housing unit tables.
 
 Examples
 --------

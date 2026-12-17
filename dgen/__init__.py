@@ -48,7 +48,9 @@ REGROW DG solar time series, which was built for WECC240 busses: the monthly
 EIA-861M state small-scale PV capacity and generation are allocated to the
 county, the hourly output of that capacity is simulated with PVWatts using
 the county's NSRDB weather, and each month of the simulation is rescaled to
-the allocated EIA generation. The sectors are kept apart so that a sector's
+the allocated EIA generation. The allocation and the roof orientation come
+from the NREL PV Rooftop Database (OEDI) for the counties its lidar covers,
+and from housing units, floor area and a 20° south-facing roof elsewhere. The sectors are kept apart so that a sector's
 DG can replace the ResStock (residential) or ComStock (commercial) PV in the
 `loads` sector models (see `dgen.dg.DG.merge`).
 
@@ -66,12 +68,12 @@ is expected to satisfy:
 
   4. **Energy.** For each local standard time month and sector, the DG
      energy is $-w$ times the EIA-861M state generation, where $w$ is the
-     county share (default: share of the state population). Hence the
-     energy of `elec_dg_MW` is $-w$ times the EIA state total.
+     county share of that sector (`dgen.allocation.shares`).
 
   5. **Shape in time.** Within a month, each sector's DG is proportional to
-     the PVWatts output of a fixed 20° south-facing array at the county
-     centroid.
+     the PVWatts output at the county centroid of the county's OEDI roof
+     orientation mix, or of a fixed 20° south-facing array when OEDI has no
+     data for the county.
 
   6. **Repeatability.** Results are cached per county and year; the same
      inputs give the same output.
@@ -79,12 +81,14 @@ is expected to satisfy:
 What is not promised
 --------------------
 
-  - The county share is an assumption (population share by default); it
-    does not reflect differences in DG adoption between counties unless
-    `weights` are given.
+  - The county share follows developable roof area (or housing units and
+    floor area); it does not reflect differences in DG adoption between
+    counties unless `weights` are given.
 
-  - All sectors use the same panel orientation. Weather without wind speed
-    (older cached or archived files) uses 1 m/s for cell temperature.
+  - All sectors of a county use the same panel orientation, and the roof
+    stock is that of the lidar year (2004 to 2014). Weather without wind
+    speed (older cached or archived files) uses 1 m/s for cell
+    temperature.
 
   - Wind and other non-solar DG are not included.
 
@@ -110,10 +114,13 @@ Data
 ```mermaid
 flowchart LR
     EIA[("EIA-861M<br/>small-scale PV")] -->|state MW, MWh by month| SSS[SmallScaleSolar]
-    CEN[("Census county<br/>population")] -->|county share| POP[Population]
-    NSRDB[("NSRDB weather")] --> PVW[pvwatts]
+    OEDI[("OEDI PV Rooftop<br/>lidar roof planes")] --> ROOF[Rooftop]
+    CEN[("Census housing units,<br/>OEDI floor area")] --> ALLOC[shares]
+    ROOF -->|roof area| ALLOC
+    ROOF -->|tilt and aspect mix| PVW[pvwatts_mix]
+    NSRDB[("NSRDB weather")] --> PVW
     SSS --> DG
-    POP --> DG
+    ALLOC -->|county share| DG
     PVW -->|MW per MW| DG
     DG -->|monthly rescale| OUT["elec_dg_{sector}_MW"]
     OUT --> MERGE["DG.merge → loads frames"]
@@ -139,5 +146,7 @@ except Exception: # pylint: disable=broad-exception-caught
 from dgen.dg import DG, SECTORS
 from dgen.smallscale import SmallScaleSolar
 from dgen.population import Population
-from dgen.pvwatts import PVSystem, pvwatts
+from dgen.rooftop import Rooftop
+from dgen.allocation import shares, HousingUnits, FloorArea
+from dgen.pvwatts import PVSystem, pvwatts, pvwatts_mix
 from dgen.cli import main
