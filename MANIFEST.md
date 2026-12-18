@@ -21,6 +21,7 @@ Update this file in the same PR that adds, moves, or deletes a file.
 - Add a CLI option: `dgen/cli.py`, `dgen/__init__.py` Syntax section; test in `dgen/_test/test_cli.py`
 - Fix a fast test: synthetic inputs are in `dgen/_test/synthetic.py`, wired by the `offline` fixture in `dgen/_test/conftest.py`
 - Rerun validation: `dgen/_validate/validate_alameda.py`; update `dgen/_validate/README.md`
+- Review state and county DG year by year: `marimo run dgen/_review/review_dg_marimo.py` (see `dgen/_review/README.md`); update it when columns, `DG.scaling`, or `shares` change
 - Release: `pyproject.toml` version; see the eudoxys-package skill checklist
 
 ## Package
@@ -46,6 +47,8 @@ Update this file in the same PR that adds, moves, or deletes a file.
 | `dgen/_test/test_*.py` | tests | fast unless marked `network` |
 | `dgen/_validate/README.md` | validation question, inputs, procedure, results | |
 | `dgen/_validate/validate_alameda.py` | Alameda CA 2018 vs EIA and ResStock | slow on an empty cache; run by hand |
+| `dgen/_review/README.md` | what the review notebooks show and how to run them | |
+| `dgen/_review/review_dg_marimo.py` | review state and county DG year by year | marimo; needs `marimo`, `matplotlib`; not run by CI |
 
 ## Data
 
