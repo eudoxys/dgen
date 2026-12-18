@@ -1,5 +1,5 @@
 ## Release process
-This project publishes Python distributions from GitHub Actions using PyPI trusted publishing. The package version is declared in pyproject.toml; the runtime tsgam.__version__ is read from installed package metadata.
+This project publishes Python distributions from GitHub Actions using PyPI trusted publishing. The package version is declared in pyproject.toml; the runtime dgen.__version__ is read from installed package metadata.
 
 ### One-time PyPI setup
 

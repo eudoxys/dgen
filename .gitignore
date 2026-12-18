@@ -214,3 +214,6 @@ tempCodeRunnerFile.py
 
 # pydoc
 docs/
+
+# marimo session files
+__marimo__/
