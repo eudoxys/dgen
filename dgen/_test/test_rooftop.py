@@ -87,6 +87,41 @@ def test_http_file(monkeypatch):
     assert source.read() == content[-5:]
     assert source.tell() == len(content)
 
+def test_urlread_retries(monkeypatch):
+    """Transient network errors are retried; other HTTP errors are not"""
+    calls = []
+    class Reply(io.BytesIO):
+        """Fake HTTP reply"""
+        def __enter__(self):
+            return self
+        def __exit__(self,*args):
+            return False
+    def flaky(request,timeout=None): # pylint: disable=unused-argument
+        calls.append(request)
+        if len(calls) < 3:
+            reset = ConnectionResetError(104,"Connection reset by peer")
+            raise rooftop.urllib.error.URLError(reset)
+        return Reply(b"ok")
+    monkeypatch.setattr(rooftop.urllib.request,"urlopen",flaky)
+    monkeypatch.setattr(rooftop,"RETRY_DELAY",0)
+    assert rooftop._urlread("http://x") == b"ok" and len(calls) == 3 # pylint: disable=protected-access
+    def missing(request,timeout=None): # pylint: disable=unused-argument
+        calls.append(request)
+        raise rooftop.urllib.error.HTTPError(request,404,"Not Found",None,None)
+    calls.clear()
+    monkeypatch.setattr(rooftop.urllib.request,"urlopen",missing)
+    with pytest.raises(rooftop.urllib.error.HTTPError):
+        rooftop._urlread("http://x") # pylint: disable=protected-access
+    assert len(calls) == 1
+    def down(request,timeout=None): # pylint: disable=unused-argument
+        calls.append(request)
+        raise ConnectionResetError(104,"Connection reset by peer")
+    calls.clear()
+    monkeypatch.setattr(rooftop.urllib.request,"urlopen",down)
+    with pytest.raises(OSError):
+        rooftop._urlread("http://x") # pylint: disable=protected-access
+    assert len(calls) == rooftop.RETRIES
+
 @pytest.mark.network
 def test_dover():
     """Dover DE lidar: Kent County is covered, flat and sloped roofs present"""
