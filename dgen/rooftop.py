@@ -88,7 +88,9 @@ References
 
 import io
 import re
+import time
 import logging
+import urllib.error
 import urllib.request
 import urllib.parse
 import zipfile
@@ -121,6 +123,34 @@ FLAT_TILT_DEG = 10.0
 
 CACHE_VERSION = 1
 """@private Cache schema version (1: partition selection by plane count)"""
+
+RETRIES = 5
+"""@private Attempts per HTTP request before a network error is raised"""
+
+RETRY_DELAY = 2.0
+"""@private Seconds before the first retry of an HTTP request, doubled on each retry"""
+
+def _urlread(request,timeout:float=120) -> bytes:
+    """@private Read a URL, retrying transient network errors (resets, timeouts)
+
+    Building the partition index makes hundreds of bucket requests, so a
+    single connection reset must not abort it. HTTP errors other than
+    429 and 5xx are raised at once.
+    """
+    for retry in range(RETRIES):
+        try:
+            with urllib.request.urlopen(request,timeout=timeout) as reply:
+                return reply.read()
+        except urllib.error.HTTPError as err:
+            if (err.code != 429 and err.code < 500) or retry == RETRIES - 1:
+                raise
+            _logger.debug(f"retry {retry+1} of {getattr(request,'full_url',request)}: {err}")
+        except OSError as err: # URLError, ConnectionResetError, timeouts
+            if retry == RETRIES - 1:
+                raise
+            _logger.debug(f"retry {retry+1} of {getattr(request,'full_url',request)}: {err}")
+        time.sleep(RETRY_DELAY * 2**retry)
+    raise RuntimeError("unreachable")
 
 class _HttpFile(io.RawIOBase):
     """@private Seekable read-only HTTP file using range requests"""
@@ -157,14 +187,7 @@ class _HttpFile(io.RawIOBase):
             start = n * self.BLOCK
             stop = min(start + self.BLOCK,self.size) - 1
             request = urllib.request.Request(self.url,headers={"Range":f"bytes={start}-{stop}"})
-            for retry in range(5):
-                try:
-                    with urllib.request.urlopen(request,timeout=120) as reply:
-                        self.blocks[n] = reply.read()
-                    break
-                except OSError:
-                    if retry == 4:
-                        raise
+            self.blocks[n] = _urlread(request)
             if len(self.blocks) > 64: # keep memory bounded
                 self.blocks.pop(next(iter(self.blocks)))
         return self.blocks[n]
@@ -193,8 +216,7 @@ def _list(prefix:str) -> list[tuple[str,int]]:
         url = f"{BUCKET}/?list-type=2&prefix={urllib.parse.quote(prefix)}"
         if token:
             url += f"&continuation-token={urllib.parse.quote(token)}"
-        with urllib.request.urlopen(url,timeout=120) as reply:
-            text = reply.read().decode()
+        text = _urlread(url).decode()
         result += [(k,int(s)) for k,s in re.findall(r"<Key>([^<]+)</Key>.*?<Size>(\d+)</Size>",text)]
         token = re.search(r"<NextContinuationToken>([^<]+)</NextContinuationToken>",text)
         if not token:
@@ -257,8 +279,7 @@ def _counties():
     import geopandas # pylint: disable=import-outside-toplevel
     cache = Cache(package="dgen",version=CACHE_VERSION,path=["oedi","cb_2020_us_county_500k.zip"])
     if not cache.download():
-        with urllib.request.urlopen(COUNTIES,timeout=300) as reply:
-            content = reply.read()
+        content = _urlread(COUNTIES,timeout=300)
         with open(cache.pathname,"wb") as fh:
             fh.write(content)
     with zipfile.ZipFile(cache.pathname) as archive:
