@@ -93,7 +93,8 @@ make docs
   to 1 m/s with a warning, and those results are not cached.
 - Covered counties use one OEDI roof area and orientation mix for all
   sectors (OEDI has no building types).
-- `Rooftop.COVERAGE` (25%) is a judgment call (DESIGN open question 4).
+- `Rooftop.COVERAGE` is 25% population coverage, confirmed by the
+  maintainer (DESIGN decision 13); ask before changing it.
 - Some PVRDB partitions are empty (`losangeles_ca_07`) or lack an extent
   table (`andrewsafb_dc_12`, `tampa_fl_13`); see DESIGN known issues.
 - The monthly scaling factors are reported but not bounded; values far

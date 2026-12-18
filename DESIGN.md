@@ -229,7 +229,8 @@ of each PVRDB partition, under 100 kB each), `CACHEDIR/dgen/1/oedi/partitions.cs
 2. ~~Should commercial and industrial DG use a flatter tilt?~~ Decided
    2026-12-17: covered counties use the OEDI aspect and slope mix, flat roofs
    at 10° (decision 13b); other counties keep 20°.
-4. Is 25% population coverage the right threshold for a county to count as
-   covered (`Rooftop.COVERAGE`)?
+4. ~~Is 25% population coverage the right threshold for a county to count
+   as covered (`Rooftop.COVERAGE`)?~~ Confirmed by the maintainer
+   2026-12-18 (decision 13).
 3. ~~Should `weather.Weather` add NSRDB wind speed so cell temperature uses
    it?~~ Done in eudoxys/weather#27 (2026-12-17); `dgen` uses `wind_mps`.

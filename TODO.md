@@ -10,7 +10,7 @@
 
 - [x] OEDI roof tilt and aspect mix for covered counties (see `dgen.rooftop`, `dgen.pvwatts.pvwatts_mix`)
 
-- [ ] Review the 25% coverage threshold (DESIGN open question 4)
+- [x] Review the 25% coverage threshold (confirmed 2026-12-18)
 
 - [ ] Archive the OEDI partition summaries so users don't rebuild them
 
